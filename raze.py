@@ -19,7 +19,7 @@ Then open: http://localhost:5000
 import os
 import time
 import logging
-from functools import lru_cache
+from functools import lru_cache, wraps
 
 from flask import Flask, render_template_string, request, jsonify
 from ddgs import DDGS
@@ -34,6 +34,42 @@ logging.basicConfig(level=logging.INFO, format="[RAZE] %(asctime)s %(levelname)s
 logger = logging.getLogger("raze")
 
 app = Flask(__name__)
+
+# --------------------------------------------------------------------------
+# Access control — set RAZE_USERNAME + RAZE_PASSWORD as environment
+# variables to lock the whole site down to just you. If either is unset,
+# the site stays open to everyone (useful for local testing).
+# --------------------------------------------------------------------------
+
+RAZE_USERNAME = os.environ.get("RAZE_USERNAME")
+RAZE_PASSWORD = os.environ.get("RAZE_PASSWORD")
+AUTH_ENABLED = bool(RAZE_USERNAME and RAZE_PASSWORD)
+
+
+def check_auth(username, password):
+    return username == RAZE_USERNAME and password == RAZE_PASSWORD
+
+
+def require_auth(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not AUTH_ENABLED:
+            return f(*args, **kwargs)
+        auth = request.authorization
+        if not auth or not check_auth(auth.username, auth.password):
+            return (
+                "Access restricted.",
+                401,
+                {"WWW-Authenticate": 'Basic realm="RAZE"'},
+            )
+        return f(*args, **kwargs)
+    return decorated
+
+
+if AUTH_ENABLED:
+    logger.info("Access control: ENABLED (password protected)")
+else:
+    logger.info("Access control: DISABLED (site is public — set RAZE_USERNAME + RAZE_PASSWORD to lock it)")
 
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY")
 AI_SUMMARY_ENABLED = ANTHROPIC_AVAILABLE and bool(ANTHROPIC_API_KEY)
@@ -358,11 +394,13 @@ modeButtons.forEach(btn => btn.addEventListener('click', () => {
 # ==========================================================================
 
 @app.route("/")
+@require_auth
 def home():
     return render_template_string(PAGE_TEMPLATE, ai_enabled=AI_SUMMARY_ENABLED)
 
 
 @app.route("/api/search")
+@require_auth
 def api_search():
     query = request.args.get("q", "").strip()
     mode = request.args.get("mode", "web")
