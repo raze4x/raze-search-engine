@@ -213,7 +213,6 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline:2px solid v
   <header class="topbar">
     <div class="logo" id="logo-home">
       <span class="logo-mark">R</span><span>AZE</span>
-      <span class="logo-status"><span class="dot {{ 'on' if ai_enabled else '' }}"></span>{{ 'AI ONLINE' if ai_enabled else 'AI OFFLINE' }}</span>
     </div>
   </header>
 
